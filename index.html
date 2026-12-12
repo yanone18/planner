@@ -181,7 +181,7 @@ const save=()=>localStorage.setItem(storageKey,JSON.stringify(state));
 const carryOverTodos=()=>{
  const key=iso(today());
  const oldDates=Object.keys(state.tasksByDate).filter(k=>/^\d{4}-\d{2}-\d{2}$/.test(k)&&k<key).sort();
- if(!oldDates.length)return;
+ if(!oldDates.length)return false;
  const moved=[];
  for(const day of oldDates){
   const items=state.tasksByDate[day];
@@ -189,7 +189,7 @@ const carryOverTodos=()=>{
   delete state.tasksByDate[day];
  }
  state.tasksByDate[key]=[...moved,...(state.tasksByDate[key]||[])];
- save();
+ return true;
 };
 // Remove expired history while preserving future recurrence rules and active multi-day ranges.
 const cleanupPastData=()=>{
@@ -216,7 +216,7 @@ const cleanupPastData=()=>{
   });
   if(kept.length!==state.ranges.length){state.ranges=kept;changed=true;}
  }
- if(changed)save();
+ return changed;
 };
 const get8Days=()=>{const arr=[],d=today();for(let i=0;i<8;i++){const x=new Date(d);x.setDate(d.getDate()+i);arr.push(x)}return arr};
  const splitEvents=text=>{
@@ -370,7 +370,21 @@ const get8Days=()=>{const arr=[],d=today();for(let i=0;i<8;i++){const x=new Date
     changed=true;
    }
   }
+  return changed;
+ };
+
+ const runVisibleStartupMaintenance=(alreadyChanged=false)=>{
+  let changed=carryOverTodos()||alreadyChanged;
+  if(importScheduleToTodos())changed=true;
   if(changed)save();
+ };
+ const deferPastDataCleanup=()=>{
+  // 画面を一度描画してから、表示中の画面に影響しない過去データ整理を行う。
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   const clean=()=>{if(cleanupPastData())save()};
+   if('requestIdleCallback' in window)requestIdleCallback(clean,{timeout:2000});
+   else setTimeout(clean,250);
+  }));
  };
 
  const rangePosition=r=>({left:'left',center:'center',right:'right'})[r.position]||'left';
@@ -526,6 +540,7 @@ const switchTo=name=>{
  if(editing&&active)active.blur();editing=false;active=null;
  const sheet=$('sheet');scrolls[current]=sheet.scrollTop;
  transitionDirection=state.order.indexOf(name)>state.order.indexOf(current)?1:-1;
+ if(name==='ToDo'&&importScheduleToTodos())save();
  if(current==='予定表'){
   scheduleSheet=sheet;
   scheduleSheetDate=iso(today());
@@ -634,9 +649,6 @@ const id=iso(d),monthKey=`${d.getFullYear()}-${d.getMonth()}`;if(monthKey!==sche
 };
 const render=restore=>{
  if(current==='予定表'&&scheduleSheet&&scheduleSheet!==$('sheet')){scheduleSheet.remove();scheduleSheet=null;}
- carryOverTodos();
- cleanupPastData();
- importScheduleToTodos();
  tabs();const sheet=$('sheet');sheet.replaceChildren();sheet.classList.remove('transition-in-left','transition-in-right');
  $('status').textContent=current;$('today').classList.add('hidden');
  if(current==='予定表'){
@@ -703,7 +715,7 @@ restorePicker.addEventListener('change',async()=>{
      localStorage.setItem(storageKey,JSON.stringify(data.data));
      state=Object.assign({order:['予定表','ToDo'],schedule:{},rest:{},tasks:[],tasksByDate:{},memo:'',trash:[],repeats:[],ranges:[]},data.data);if(!Array.isArray(state.ranges))state.ranges=[];
      state.repeatExceptions=state.repeatExceptions||{};state.order=state.order.filter(n=>n!=='メモ');if(!state.order.includes('予定表'))state.order.unshift('予定表');if(!state.order.includes('ToDo'))state.order.push('ToDo');
-     if(active)active.blur();active=null;editing=false;current='ToDo';scrolls={};render(false);
+     if(active)active.blur();active=null;editing=false;current='ToDo';scrolls={};runVisibleStartupMaintenance();render(false);deferPastDataCleanup();
      showDialog('復元完了','バックアップのデータを復元しました。',[{label:'閉じる',primary:true}]);
     }catch(e){showDialog('復元できませんでした','データを保存できませんでした。',[{label:'閉じる',primary:true}])}
    }}]);
@@ -720,9 +732,10 @@ $('menu').onclick=()=>{
 };
 $('today').onclick=()=>{$('sheet').scrollTo({top:0,behavior:'smooth'})};
 // 画面切り替えは上部タブのタップのみ。横スワイプは各項目の操作に使う。
-// Avoid serializing the entire planner on every launch; persist only the one-time legacy migration.
-if(hadLegacyTasks)save();
+// 必要なToDo移行・予定取り込みだけ先に済ませ、過去データ整理は初回描画後に回す。
+runVisibleStartupMaintenance(hadLegacyTasks);
 render(false);
+deferPastDataCleanup();
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 })();
 </script>
