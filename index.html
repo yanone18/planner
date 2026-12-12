@@ -15,9 +15,6 @@
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:#f3f5f8}
 body{overflow:hidden}
-.startup-splash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#fff}
-.startup-splash img{display:block;width:112px;height:112px;object-fit:contain}
-.startup-splash[hidden]{display:none!important}
 button,input,textarea{font:inherit}
 .app{max-width:650px;width:100%;height:100dvh;margin:auto;background:#fff;display:flex;flex-direction:column;overflow:hidden}
 .top{position:relative;z-index:5;flex:none;background:#fff;color:#243247;padding:7px 0 0;border-top:1px solid #e7ebf0;padding-bottom:max(9px,env(safe-area-inset-bottom))}
@@ -107,7 +104,6 @@ button,input,textarea{font:inherit}
 </style>
 </head>
 <body>
-<div class="startup-splash" id="startup-splash" aria-hidden="true"><img src="./apple-touch-icon.PNG" width="112" height="112" alt=""></div>
 <div class="app">
 <div class="toolbar"><span id="status">予定表</span><button class="menu" id="menu" aria-label="メニュー">⋯</button></div>
 <main class="sheet" id="sheet"></main>
@@ -739,7 +735,6 @@ $('today').onclick=()=>{$('sheet').scrollTo({top:0,behavior:'smooth'})};
 // 必要なToDo移行・予定取り込みだけ先に済ませ、過去データ整理は初回描画後に回す。
 runVisibleStartupMaintenance(hadLegacyTasks);
 render(false);
-$('startup-splash').hidden=true;
 deferPastDataCleanup();
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 })();
